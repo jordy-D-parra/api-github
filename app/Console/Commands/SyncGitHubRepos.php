@@ -22,9 +22,11 @@ class SyncGitHubRepos extends Command
             return 1;
         }
 
+        // Excluyo a portafolio porque no lo quiero mostrar como un proyecto xd
+        $excluidos = ['mi-portafolio'];
+
         $this->info("Sincronizando repositorios de: {$usuario}...");
 
-        // 1. Traer todos los repositorios (hasta 100 por página)
         $respuesta = Http::withToken($token)
             ->get("https://api.github.com/users/{$usuario}/repos", [
                 'per_page' => 100,
@@ -38,7 +40,17 @@ class SyncGitHubRepos extends Command
         $repos = $respuesta->json();
         $this->info('Repositorios encontrados: ' . count($repos));
 
+        $sincronizados = 0;
+        $omitidos = 0;
+
         foreach ($repos as $repo) {
+            // 1. Saltar repos excluidos (portafolio, etc.)
+            if (in_array($repo['name'], $excluidos, true)) {
+                $this->line("  ⏭  Omitido (excluido): {$repo['name']}");
+                $omitidos++;
+                continue;
+            }
+
             // 2. Guardar o actualizar el repositorio
             $repositorio = Repositorio::updateOrCreate(
                 ['github_id' => $repo['id']],
@@ -51,7 +63,7 @@ class SyncGitHubRepos extends Command
                 ]
             );
 
-            // 3. Traer los lenguajes de este repo
+            // 3. Traer lenguajes
             $respuestaLenguajes = Http::withToken($token)->get($repo['languages_url']);
 
             if ($respuestaLenguajes->failed()) {
@@ -61,32 +73,42 @@ class SyncGitHubRepos extends Command
 
             $lenguajes = $respuestaLenguajes->json();
 
-            if (empty($lenguajes)) {
-                // Si no hay lenguajes, borramos los anteriores y seguimos
-                $repositorio->lenguajes()->delete();
-                continue;
-            }
-
-            // 4. Calcular porcentajes
-            $totalBytes = array_sum($lenguajes);
-
-            // 5. Borrar lenguajes viejos de este repo para no duplicar
             $repositorio->lenguajes()->delete();
 
-            foreach ($lenguajes as $nombre => $bytes) {
-                $porcentaje = round(($bytes / $totalBytes) * 100, 2);
+            if (!empty($lenguajes)) {
+                $totalBytes = array_sum($lenguajes);
 
-                LenguajeRepositorio::create([
-                    'repositorio_id' => $repositorio->id,
-                    'nombre'         => $nombre,
-                    'porcentaje'     => $porcentaje,
-                ]);
+                foreach ($lenguajes as $nombre => $bytes) {
+                    $porcentaje = round(($bytes / $totalBytes) * 100, 2);
+
+                    LenguajeRepositorio::create([
+                        'repositorio_id' => $repositorio->id,
+                        'nombre'         => $nombre,
+                        'porcentaje'     => $porcentaje,
+                    ]);
+                }
             }
 
             $this->line("  ✓ {$repo['name']}");
+            $sincronizados++;
         }
 
+        // 4. Limpiar de la BD los repos que ya no están en GitHub
+        $nombresSincronizados = collect($repos)
+            ->reject(fn($r) => in_array($r['name'], $excluidos, true))
+            ->pluck('nombre')
+            ->all();
+
+        $eliminados = Repositorio::whereNotIn('nombre', $nombresSincronizados)->delete();
+
+        $this->newLine();
         $this->info('¡Sincronización completada!');
+        $this->line("   • Sincronizados: {$sincronizados}");
+        $this->line("   • Omitidos (excluidos): {$omitidos}");
+        if ($eliminados > 0) {
+            $this->line("   • Eliminados de la BD (ya no en GitHub): {$eliminados}");
+        }
+
         return 0;
     }
 }
