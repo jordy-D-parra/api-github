@@ -57,6 +57,7 @@ class SyncGitHubRepos extends Command
                 [
                     'nombre'             => $repo['name'],
                     'url'                => $repo['html_url'],
+                    'homepage'           => $repo['homepage'] ?? null,
                     'descripcion'        => $repo['description'],
                     'estrellas'          => $repo['stargazers_count'],
                     'lenguaje_principal' => $repo['language'],

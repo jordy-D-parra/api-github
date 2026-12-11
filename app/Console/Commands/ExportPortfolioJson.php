@@ -21,7 +21,15 @@ class ExportPortfolioJson extends Command
             return self::FAILURE;
         }
 
-        $data = $repos->map(function (Repositorio $repo) {
+        $usuario = config('services.github.username', 'jordy-D-parra');
+
+        $data = $repos->map(function (Repositorio $repo) use ($usuario) {
+            // Preview: si existe preview.png en la raíz del repo, usar raw.githubusercontent
+            $preview = $repo->preview_image;
+            if (!$preview) {
+                $preview = "https://raw.githubusercontent.com/{$usuario}/{$repo->nombre}/main/preview.png";
+            }
+
             return [
                 'nombre'             => $repo->nombre,
                 'descripcion'        => $repo->descripcion,
@@ -29,6 +37,8 @@ class ExportPortfolioJson extends Command
                 'forks'              => (int) ($repo->forks ?? 0),
                 'lenguaje_principal' => $repo->lenguaje_principal,
                 'url'                => $repo->url,
+                'homepage'           => $repo->homepage,
+                'preview_image'      => $preview,
                 'actualizado'        => optional($repo->updated_at)->toIso8601String(),
                 'lenguajes'          => $repo->lenguajes->map(fn ($l) => [
                     'nombre'     => $l->nombre,

@@ -19,6 +19,8 @@ return new class extends Migration
             $table->text('descripcion')->nullable();
             $table->unsignedInteger('estrellas')->default(0);
             $table->string('lenguaje_principal')->nullable();
+            $table->string('homepage')->nullable()->after('url');
+            $table->string('preview_image')->nullable()->after('homepage');
             $table->timestamps();
         });
     }
